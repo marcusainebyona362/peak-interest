@@ -1,18 +1,22 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Search, Popcorn, Film, Tv, Star, TrendingUp, Info } from 'lucide-react'
+import { Search, Popcorn, Film, Tv, Star, TrendingUp, Info, LogOut, User } from 'lucide-react'
 import MovieCard from './components/MovieCard'
 import DetailsModal from './components/DetailsModal'
+import AuthModal from './components/AuthModal'
+import { useAuth } from './context/AuthContext'
 import { getTrending, searchContent, getAnime, getBackdropUrl } from './api/index'
 import './App.css'
 
 function App() {
+  const { user, signOut } = useAuth()
   const [searchTerm, setSearchTerm] = useState('')
   const [activeTab, setActiveTab] = useState('all')
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(true)
   const [heroMovie, setHeroMovie] = useState(null)
   const [selectedMovie, setSelectedMovie] = useState(null)
+  const [showAuth, setShowAuth] = useState(false)
 
   const categories = [
     { id: 'all', icon: <TrendingUp size={20} />, label: 'Trending' },
@@ -85,7 +89,14 @@ function App() {
           </div>
 
           <div className="nav-links">
-            <button className="login-btn">Sign In</button>
+            {user ? (
+              <div className="user-menu">
+                <span className="user-email"><User size={16} /> {user.email}</span>
+                <button className="login-btn" onClick={signOut}><LogOut size={16} /> Sign Out</button>
+              </div>
+            ) : (
+              <button className="login-btn" onClick={() => setShowAuth(true)}>Sign In</button>
+            )}
           </div>
         </div>
       </nav>
@@ -159,6 +170,12 @@ function App() {
           <DetailsModal
             item={selectedMovie}
             onClose={() => setSelectedMovie(null)}
+          />
+        )}
+        {showAuth && (
+          <AuthModal
+            isOpen={showAuth}
+            onClose={() => setShowAuth(false)}
           />
         )}
       </AnimatePresence>

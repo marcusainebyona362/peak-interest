@@ -3,6 +3,7 @@ import axios from 'axios';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { supabase } from '../lib/supabase.js';
 import localMonsterHighMovies from '../data/localMovies.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,8 +53,38 @@ router.get('/anime', async (req, res) => {
   }
 });
 
-router.get('/movies/local', (req, res) => {
-  res.json(localMonsterHighMovies);
+router.get('/movies/local', async (req, res) => {
+  try {
+    const { data, error } = await supabase
+      .from('movies')
+      .select('*')
+      .order('title');
+
+    if (error) {
+      console.error('Supabase error, falling back to static data:', error.message);
+      return res.json(localMonsterHighMovies);
+    }
+
+    const mapped = data.map(m => ({
+      id: m.id,
+      title: m.title,
+      name: m.name,
+      overview: m.overview,
+      release_date: m.release_date,
+      vote_average: m.vote_average,
+      poster_path: m.poster_path,
+      backdrop_path: m.backdrop_path,
+      videoPath: m.video_path,
+      subtitlePath: m.subtitle_path,
+      isLocal: m.is_local,
+      quality: m.quality,
+    }));
+
+    res.json(mapped);
+  } catch (error) {
+    console.error('Error fetching local movies from Supabase, using fallback:', error.message);
+    res.json(localMonsterHighMovies);
+  }
 });
 
 router.get('/image/tmdb/:path(*)', async (req, res) => {
@@ -69,9 +100,36 @@ router.get('/image/tmdb/:path(*)', async (req, res) => {
   }
 });
 
-router.get('/stream/:id', (req, res) => {
-  const movie = localMonsterHighMovies.find(m => m.id === req.params.id);
-  if (!movie) return res.status(404).json({ error: 'Movie not found' });
+async function findMovieById(id) {
+  try {
+    const { data, error } = await supabase
+      .from('movies')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (error) throw error;
+    if (data) {
+      return {
+        id: data.id,
+        title: data.title,
+        name: data.name,
+        overview: data.overview,
+        release_date: data.release_date,
+        vote_average: data.vote_average,
+        poster_path: data.poster_path,
+        backdrop_path: data.backdrop_path,
+        videoPath: data.video_path,
+        subtitlePath: data.subtitle_path,
+        isLocal: data.is_local,
+        quality: data.quality,
+      };
+    }
+  } catch {}
+  return localMonsterHighMovies.find(m => m.id === id);
+}
+
+router.get('/stream/:id', async (req, res) => {
+  const movie = await findMovieById(req.params.id);
 
   const filePath = path.join(__dirname, '..', movie.videoPath);
   if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'File not found' });
@@ -103,8 +161,8 @@ router.get('/stream/:id', (req, res) => {
   }
 });
 
-router.get('/subtitles/:id', (req, res) => {
-  const movie = localMonsterHighMovies.find(m => m.id === req.params.id);
+router.get('/subtitles/:id', async (req, res) => {
+  const movie = await findMovieById(req.params.id);
   if (!movie || !movie.subtitlePath) return res.status(404).json({ error: 'Subtitles not found' });
 
   const filePath = path.join(__dirname, '..', movie.subtitlePath);
